@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shorts Maker</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#17171f;background:#f3f2ee}
+main{max-width:980px;margin:0 auto;padding:40px 24px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:56px;align-items:start}
+h1{font-size:38px;line-height:1.1;letter-spacing:-.02em;margin:0 0 8px}
+.lead{margin:0 0 28px;color:#5b5b66}
+label,legend{display:block;font-weight:600;margin:0 0 8px;padding:0}
+textarea{width:100%;height:170px;resize:vertical;padding:14px;font:inherit;border:1px solid #c9c7bf;border-radius:12px;background:#fff}
+.count{text-align:right;font-size:14px;color:#5b5b66;margin:4px 0 16px}
+fieldset{border:0;padding:0;margin:0 0 24px}
+.themes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.themes label{margin:0;font-weight:400;font-size:14px;text-align:center;cursor:pointer}
+.themes input{position:absolute;opacity:0}
+.themes span{display:block;height:56px;border-radius:12px;margin-bottom:4px}
+.themes input:checked+span{outline:3px solid #17171f;outline-offset:2px}
+.themes input:focus-visible+span{outline:3px solid #2563eb;outline-offset:2px}
+input[type=file]{width:100%;font:inherit;font-size:15px;margin-bottom:28px}
+button{width:100%;padding:15px;font:inherit;font-weight:600;font-size:17px;color:#fff;background:#17171f;border:0;border-radius:12px;cursor:pointer}
+button:hover{background:#33333f}button:disabled{background:#8b8b94;cursor:default}
+button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+.error{color:#b3261e;margin:12px 0 0;min-height:24px}
+.phone{position:relative;aspect-ratio:9/16;border:9px solid #17171f;border-radius:36px;overflow:hidden;background:#17171f}
+.phone video{width:100%;height:100%;display:block}
+.sample{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:#fff;font-weight:900;font-size:27px;line-height:1.35;text-transform:uppercase;overflow-wrap:anywhere}
+.sample mark{color:#14141c;border-radius:7px;padding:0 6px}
+.bar{height:10px;border-radius:5px;background:#dcdad2;overflow:hidden;margin-top:18px}
+.bar i{display:block;height:100%;width:0;background:#17171f;transition:width .3s}
+.save{display:block;margin-top:16px;padding:12px;text-align:center;color:#17171f;font-weight:600;border:2px solid #17171f;border-radius:12px;text-decoration:none}
+[hidden]{display:none!important}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr);gap:32px;padding:24px 16px}aside{max-width:300px;width:100%;margin:0 auto}h1{font-size:32px}}
+</style>
+</head>
+<body>
+<main>
+  <form id="form">
+    <h1>Відео з тексту</h1>
+    <p class="lead">Напишіть текст, оберіть стиль і отримайте вертикальне відео для Shorts, Reels або TikTok.</p>
+    <label for="text">Текст</label>
+    <textarea id="text" name="text" maxlength="600" required>Восьминіг має три серця. А кров у нього блакитна! Коли він пливе, одне серце зупиняється. Тому восьминоги більше люблять повзати.</textarea>
+    <div class="count" id="count"></div>
+    <fieldset><legend>Стиль</legend><div class="themes" id="themes"></div></fieldset>
+    <label for="audio">Музика або голос, якщо потрібно</label>
+    <input type="file" id="audio" accept=".mp3,.wav,.m4a,.ogg">
+    <button id="submit">Створити відео</button>
+    <p class="error" id="error" role="alert"></p>
+  </form>
+  <aside>
+    <div class="phone"><div class="sample" id="sample"></div><video id="video" controls loop playsinline hidden></video></div>
+    <div class="bar" id="bar" role="progressbar" aria-label="Створення відео" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+    <a class="save" id="save" download="shorts.mp4" hidden>Завантажити MP4</a>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let themes = {};
+
+function selected() { return document.querySelector('[name=theme]:checked')?.value; }
+
+// Shows what the first caption will look like before the video is made.
+function showSample() {
+  $('count').textContent = `${$('text').value.length} / 600`;
+  const theme = themes[selected()];
+  if (!theme) return;
+  const words = $('text').value.trim().split(/\s+/).slice(0, 4);
+  const mark = document.createElement('mark');
+  mark.textContent = words.shift() || 'Текст';
+  mark.style.background = theme.accent;
+  const line = document.createElement('div');
+  line.append(mark, ' ' + words.join(' '));
+  $('sample').replaceChildren(line);
+  $('sample').style.background = `linear-gradient(${theme.top}, ${theme.bottom})`;
+  $('sample').hidden = false;
+  $('video').hidden = $('save').hidden = true;
+  $('video').pause();
+}
+
+function setProgress(value) {
+  $('bar').firstElementChild.style.width = value + '%';
+  $('bar').setAttribute('aria-valuenow', value);
+  $('submit').textContent = `Створюю… ${value}%`;
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Перевірте введені дані');
+  return data;
+}
+
+$('form').addEventListener('input', showSample);
+$('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const body = new FormData();
+  body.append('text', $('text').value);
+  body.append('theme', selected());
+  if ($('audio').files[0]) body.append('audio', $('audio').files[0]);
+  showSample();
+  $('error').textContent = '';
+  $('submit').disabled = true;
+  $('bar').hidden = false;
+  setProgress(0);
+  try {
+    const { id } = await request('/videos', { method: 'POST', body });
+    let job;
+    do {
+      await new Promise(done => setTimeout(done, 400));
+      job = await request('/videos/' + id);
+      setProgress(job.progress);
+    } while (job.status === 'working');
+    if (job.status === 'failed') throw new Error(job.error);
+    $('video').src = $('save').href = `/videos/${id}/file`;
+    $('video').hidden = $('save').hidden = false;
+    $('sample').hidden = true;
+    $('video').play().catch(() => {});
+  } catch (error) {
+    $('error').textContent = error instanceof TypeError ? 'Програма не відповідає. Перевірте, чи вона запущена' : error.message;
+  } finally {
+    $('submit').disabled = false;
+    $('submit').textContent = 'Створити відео';
+    $('bar').hidden = true;
+  }
+});
+
+request('/themes').then(data => {
+  themes = data;
+  Object.entries(data).forEach(([key, theme], index) => {
+    const label = document.createElement('label');
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'theme', value: key, checked: index === 0 });
+    const color = document.createElement('span');
+    color.style.background = `linear-gradient(135deg, ${theme.top}, ${theme.bottom})`;
+    label.append(input, color, theme.name);
+    $('themes').append(label);
+  });
+  showSample();
+}).catch(error => { $('error').textContent = error.message; });
+</script>
+</body>
+</html>
